@@ -1,9 +1,16 @@
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAuth, useClerk, useUser } from '@clerk/clerk-expo';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import type { AppStackParamList } from '../navigation/signed-in-stack';
 
 export function ProtectedHome() {
   const drawerWidth = 270;
+  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+  const insets = useSafeAreaInsets();
   const { user } = useUser();
   const { signOut } = useClerk();
   const { getToken } = useAuth();
@@ -115,8 +122,8 @@ export function ProtectedHome() {
   const menuTranslate = { transform: [{ translateX: drawerOffset }] };
 
   return (
-    <View style={styles.container} {...swipeResponder.panHandlers}>
-      <View style={styles.header}>
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']} {...swipeResponder.panHandlers}>
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <Pressable onPress={openDrawer} style={styles.menuButton} accessibilityRole="button" accessibilityLabel="Open menu">
           <View style={styles.menuIcon}>
             <View style={styles.menuBar} />
@@ -132,7 +139,7 @@ export function ProtectedHome() {
         <Text style={styles.sectionHeader}>Hola, {user?.firstName ?? 'técnico'}</Text>
         <Text style={styles.subtitle}>Signed in as {user?.firstName ?? user?.emailAddresses?.[0]?.emailAddress}</Text>
 
-        {activeSection === 'home' && <WorkInProgressSection />}
+        {activeSection === 'home' && <WorkInProgressSection onOpenDemo={() => navigation.navigate('DemoForm')} />}
         {activeSection === 'ordenes' && <OrdenesSection />}
         {activeSection === 'developer' && (
           <DeveloperSection
@@ -153,7 +160,9 @@ export function ProtectedHome() {
             <Pressable style={styles.backdropTouch} onPress={closeDrawer} />
           </Animated.View>
           <Animated.View style={[styles.drawer, menuTranslate]}>
-            <Text style={styles.menuTitle}>Menu</Text>
+            <View style={{ paddingTop: insets.top + 8 }}>
+              <Text style={styles.menuTitle}>Menu</Text>
+            </View>
             <Pressable
               style={[styles.menuItem, activeSection === 'home' ? styles.menuItemActive : undefined]}
               onPress={openHome}
@@ -183,15 +192,19 @@ export function ProtectedHome() {
           </Animated.View>
         </>
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 
-function WorkInProgressSection() {
+function WorkInProgressSection({ onOpenDemo }: { onOpenDemo: () => void }) {
   return (
     <View style={styles.row}>
       <Text style={styles.sectionHeader}>Work in progress</Text>
       <Text style={styles.cardText}>Home is focused on v1 iteration. Full technician workflows will arrive next.</Text>
+      <Pressable style={styles.demoButton} onPress={onOpenDemo}>
+        <Text style={styles.demoButtonText}>Demo</Text>
+      </Pressable>
+      <Text style={styles.muted}>Use this shortcut to open the local-only form prototype behind login.</Text>
     </View>
   );
 }
@@ -247,7 +260,6 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   header: {
-    paddingTop: 12,
     paddingBottom: 8,
     paddingHorizontal: 16,
     backgroundColor: '#f8fbff',
@@ -306,6 +318,19 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginBottom: 8,
   },
+  demoButton: {
+    marginTop: 6,
+    marginBottom: 8,
+    backgroundColor: '#2563eb',
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  demoButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '700',
+  },
   muted: {
     color: '#64748b',
     fontSize: 12,
@@ -331,7 +356,6 @@ const styles = StyleSheet.create({
     borderColor: '#dbe4f0',
     padding: 14,
     gap: 10,
-    paddingTop: 24,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.2,
