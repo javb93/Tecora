@@ -52,7 +52,7 @@ export function SignedInStack() {
           name="DemoForm"
           component={DemoFormScreen}
           options={{
-            title: 'Demo',
+            title: 'Formulario demo',
           }}
         />
       </Stack.Navigator>

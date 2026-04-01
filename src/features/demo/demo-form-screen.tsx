@@ -43,42 +43,42 @@ type ActiveDateField = 'serviceDate' | 'serviceExpirationDate' | null;
 
 const serviceOptions: ServiceOption[] = [
   {
-    label: 'Installation',
+    label: 'Instalación',
     value: 'installation',
-    description: 'Use this for a first-time setup visit.',
+    description: 'Usa esta opción para una visita de instalación inicial.',
   },
   {
-    label: 'Inspection',
+    label: 'Inspección',
     value: 'inspection',
-    description: 'Use this when the visit is validating an existing installation.',
+    description: 'Usa esta opción cuando la visita sea para validar una instalación existente.',
   },
   {
-    label: 'Maintenance',
+    label: 'Mantenimiento',
     value: 'maintenance',
-    description: 'Use this for recurring service and tune-up work.',
+    description: 'Usa esta opción para servicio recurrente y ajuste de equipos.',
   },
 ];
 
 const productOptions: ServiceOption[] = [
   {
-    label: 'Product Alpha',
+    label: 'Producto Alfa',
     value: 'product-alpha',
-    description: 'Placeholder chemical or treatment product for the demo.',
+    description: 'Producto químico o tratamiento de ejemplo para el demo.',
   },
   {
-    label: 'Product Beta',
+    label: 'Producto Beta',
     value: 'product-beta',
-    description: 'Placeholder concentrated product used during the visit.',
+    description: 'Producto concentrado de ejemplo usado durante la visita.',
   },
   {
-    label: 'Product Gamma',
+    label: 'Producto Gamma',
     value: 'product-gamma',
-    description: 'Placeholder residual treatment item for follow-up work.',
+    description: 'Producto residual de ejemplo para trabajos de seguimiento.',
   },
   {
-    label: 'Product Delta',
+    label: 'Producto Delta',
     value: 'product-delta',
-    description: 'Placeholder granule or bait option for pest control demos.',
+    description: 'Opción de ejemplo tipo granulado o cebo para demos de control de plagas.',
   },
 ];
 
@@ -183,19 +183,19 @@ export function DemoFormScreen() {
 
   const validate = (candidate: DemoFormState) => {
     if (!candidate.fullName.trim()) {
-      return 'Full name is required.';
+      return 'El nombre completo es obligatorio.';
     }
 
     if (!candidate.serviceType) {
-      return 'Select a service type.';
+      return 'Selecciona un tipo de servicio.';
     }
 
     if (!candidate.approved) {
-      return 'Mark the approval checkbox before saving.';
+      return 'Marca la casilla de aprobación antes de guardar.';
     }
 
     if (!candidate.signatureDataUrl) {
-      return 'Capture a signature before continuing.';
+      return 'Captura una firma antes de continuar.';
     }
 
     return '';
@@ -214,21 +214,21 @@ export function DemoFormScreen() {
     setForm(current => ({ ...current, signatureDataUrl }));
     setIsSubmitting(false);
     setValidationMessage(current =>
-      current === 'Capture a signature before continuing.' ? '' : current,
+      current === 'Captura una firma antes de continuar.' ? '' : current,
     );
     await closeSignatureCapture();
   };
 
   const handleEmptySignature = () => {
     setIsSubmitting(false);
-    setValidationMessage('Add a signature before saving it.');
+    setValidationMessage('Agrega una firma antes de guardarla.');
   };
 
   const clearSignature = () => {
     signatureRef.current?.clearSignature();
     setForm(current => ({ ...current, signatureDataUrl: null }));
     setValidationMessage(current =>
-      current === 'Capture a signature before continuing.' || current === 'Add a signature before saving it.'
+      current === 'Captura una firma antes de continuar.' || current === 'Agrega una firma antes de guardarla.'
         ? ''
         : current,
     );
@@ -292,20 +292,20 @@ export function DemoFormScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.heroCard}>
-            <Text style={styles.eyebrow}>UI-only prototype</Text>
-            <Text style={styles.title}>Demo intake form</Text>
+            <Text style={styles.eyebrow}>Prototipo solo UI</Text>
+            <Text style={styles.title}>Formulario demo</Text>
             <Text style={styles.subtitle}>
-              This screen keeps everything in component state so you can focus on the React Native form primitives before wiring the backend.
+              Esta pantalla mantiene todo en el estado del componente para que puedas enfocarte en los componentes base de formularios en React Native antes de conectar el backend.
             </Text>
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Form fields</Text>
+            <Text style={styles.sectionTitle}>Campos del formulario</Text>
             <Text style={styles.sectionBody}>
-              In React Native you use `TextInput` for text entry. There is no browser form element layer, so inputs are fully controlled by component state.
+              En React Native usas `TextInput` para capturar texto. No existe una capa de formularios del navegador, así que los inputs se controlan por completo desde el estado del componente.
             </Text>
 
-            <Text style={styles.label}>Full name</Text>
+            <Text style={styles.label}>Nombre completo</Text>
             <TextInput
               style={styles.input}
               placeholder="Alex Johnson"
@@ -313,15 +313,15 @@ export function DemoFormScreen() {
               onChangeText={value => updateField('fullName', value)}
             />
 
-            <Text style={styles.label}>Address</Text>
+            <Text style={styles.label}>Dirección</Text>
             <TextInput
               style={styles.input}
-              placeholder="123 Main Street, City, State"
+              placeholder="Calle Principal 123, Ciudad, Estado"
               value={form.address}
               onChangeText={value => updateField('address', value)}
             />
 
-            <Text style={styles.label}>Phone</Text>
+            <Text style={styles.label}>Teléfono</Text>
             <TextInput
               style={styles.input}
               placeholder="(555) 123-4567"
@@ -330,7 +330,7 @@ export function DemoFormScreen() {
               onChangeText={value => updateField('phone', value)}
             />
 
-            <Text style={styles.label}>Mail</Text>
+            <Text style={styles.label}>Correo</Text>
             <TextInput
               style={styles.input}
               placeholder="alex@example.com"
@@ -340,44 +340,44 @@ export function DemoFormScreen() {
               onChangeText={value => updateField('email', value)}
             />
 
-            <Text style={styles.label}>Date of Service</Text>
+            <Text style={styles.label}>Fecha de servicio</Text>
             <Pressable style={styles.selectTrigger} onPress={() => openDatePicker('serviceDate')}>
               <Text style={form.serviceDate ? styles.selectValue : styles.selectPlaceholder}>
-                {form.serviceDate || 'Choose the service date'}
+                {form.serviceDate || 'Selecciona la fecha de servicio'}
               </Text>
               <Text style={styles.selectChevron}>▾</Text>
             </Pressable>
 
-            <Text style={styles.label}>Date of Service Expiration</Text>
+            <Text style={styles.label}>Fecha de vencimiento del servicio</Text>
             <Pressable style={styles.selectTrigger} onPress={() => openDatePicker('serviceExpirationDate')}>
               <Text style={form.serviceExpirationDate ? styles.selectValue : styles.selectPlaceholder}>
-                {form.serviceExpirationDate || 'Choose the expiration date'}
+                {form.serviceExpirationDate || 'Selecciona la fecha de vencimiento'}
               </Text>
               <Text style={styles.selectChevron}>▾</Text>
             </Pressable>
 
-            <Text style={styles.label}>Service type</Text>
+            <Text style={styles.label}>Tipo de servicio</Text>
             <Pressable style={styles.selectTrigger} onPress={() => setIsServicePickerVisible(true)}>
               <Text style={selectedService ? styles.selectValue : styles.selectPlaceholder}>
-                {selectedService?.label ?? 'Choose a service type'}
+                {selectedService?.label ?? 'Selecciona un tipo de servicio'}
               </Text>
               <Text style={styles.selectChevron}>▾</Text>
             </Pressable>
             <Text style={styles.helperText}>
-              On the web you might reach for a native {'<select>'}. In React Native, custom pickers are common because there is no DOM select control.
+              En web podrías usar un {'<select>'} nativo. En React Native es común construir selectores personalizados porque no existe un control DOM equivalente.
             </Text>
 
-            <Text style={styles.label}>Products</Text>
+            <Text style={styles.label}>Productos</Text>
             <Pressable style={styles.selectTrigger} onPress={() => setIsProductsPickerVisible(true)}>
               <Text style={selectedProducts.length > 0 ? styles.selectValue : styles.selectPlaceholder}>
                 {selectedProducts.length > 0
-                  ? `${selectedProducts.length} product${selectedProducts.length === 1 ? '' : 's'} selected`
-                  : 'Choose one or more products'}
+                  ? `${selectedProducts.length} producto${selectedProducts.length === 1 ? '' : 's'} seleccionado${selectedProducts.length === 1 ? '' : 's'}`
+                  : 'Selecciona uno o más productos'}
               </Text>
               <Text style={styles.selectChevron}>▾</Text>
             </Pressable>
             <Text style={styles.helperText}>
-              This picker is multi-select, so it behaves more like a custom checklist sheet than a web dropdown.
+              Este selector permite múltiples opciones, así que se comporta más como una lista de selección personalizada que como un dropdown web.
             </Text>
             {selectedProducts.length > 0 ? (
               <View style={styles.selectedProductsWrap}>
@@ -389,12 +389,12 @@ export function DemoFormScreen() {
               </View>
             ) : null}
 
-            <Text style={styles.label}>Notes</Text>
+            <Text style={styles.label}>Notas</Text>
             <TextInput
               style={[styles.input, styles.notesInput]}
               multiline
               textAlignVertical="top"
-              placeholder="Add a short note about the visit..."
+              placeholder="Agrega una nota breve sobre la visita..."
               value={form.notes}
               onChangeText={value => updateField('notes', value)}
             />
@@ -407,39 +407,39 @@ export function DemoFormScreen() {
                 {form.approved ? <Text style={styles.checkboxCheck}>✓</Text> : null}
               </View>
               <View style={styles.checkboxCopy}>
-                <Text style={styles.checkboxTitle}>Approval confirmed</Text>
+                <Text style={styles.checkboxTitle}>Aprobación confirmada</Text>
                 <Text style={styles.checkboxDescription}>
-                  `Pressable` is the common React Native equivalent to a clickable button or label wrapper on the web.
+                  `Pressable` es el equivalente más común en React Native a un botón o contenedor clicable en la web.
                 </Text>
               </View>
             </Pressable>
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Signature</Text>
+            <Text style={styles.sectionTitle}>Firma</Text>
             <Text style={styles.sectionBody}>
-              The signature step now opens a dedicated landscape capture mode so the touch gesture is isolated from the form scroll view. This is a common mobile UX fix when an embedded gesture surface conflicts with vertical scrolling.
+              El paso de firma ahora abre un modo dedicado en horizontal para que el gesto táctil quede aislado del scroll del formulario. Esta es una solución común en móvil cuando una superficie gestual entra en conflicto con el desplazamiento vertical.
             </Text>
 
             <View style={styles.signatureSummary}>
-              <Text style={styles.signatureSummaryLabel}>Status</Text>
+              <Text style={styles.signatureSummaryLabel}>Estado</Text>
               <Text style={styles.signatureSummaryValue}>
-                {form.signatureDataUrl ? 'Signature captured and stored in local state' : 'No signature captured yet'}
+                {form.signatureDataUrl ? 'Firma capturada y guardada en el estado local' : 'Aún no se ha capturado una firma'}
               </Text>
             </View>
 
             <Pressable style={styles.primaryButton} onPress={() => void openSignatureCapture()}>
               <Text style={styles.primaryButtonText}>
-                {form.signatureDataUrl ? 'Retake signature' : 'Capture signature'}
+                {form.signatureDataUrl ? 'Volver a capturar firma' : 'Capturar firma'}
               </Text>
             </Pressable>
 
             <View style={styles.signatureActions}>
               <Pressable style={styles.secondaryButton} onPress={clearSignature}>
-                <Text style={styles.secondaryButtonText}>Clear saved signature</Text>
+                <Text style={styles.secondaryButtonText}>Borrar firma guardada</Text>
               </Pressable>
               <Pressable style={[styles.primaryButton, styles.previewButton]} onPress={handleSavePreview}>
-                <Text style={styles.primaryButtonText}>Save preview</Text>
+                <Text style={styles.primaryButtonText}>Guardar vista previa</Text>
               </Pressable>
             </View>
 
@@ -451,9 +451,9 @@ export function DemoFormScreen() {
       <Modal visible={isServicePickerVisible} animationType="slide" transparent onRequestClose={() => setIsServicePickerVisible(false)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setIsServicePickerVisible(false)}>
           <Pressable style={styles.modalCard} onPress={event => event.stopPropagation()}>
-            <Text style={styles.modalTitle}>Select a service type</Text>
+            <Text style={styles.modalTitle}>Selecciona un tipo de servicio</Text>
             <Text style={styles.modalBody}>
-              This is a custom picker sheet. In React Native you often compose this yourself with `Modal`, `Pressable`, and regular views.
+              Este es un selector personalizado. En React Native normalmente lo compones con `Modal`, `Pressable` y vistas comunes.
             </Text>
             {serviceOptions.map(option => (
               <Pressable
@@ -475,9 +475,9 @@ export function DemoFormScreen() {
       <Modal visible={isProductsPickerVisible} animationType="slide" transparent onRequestClose={() => setIsProductsPickerVisible(false)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setIsProductsPickerVisible(false)}>
           <Pressable style={styles.modalCard} onPress={event => event.stopPropagation()}>
-            <Text style={styles.modalTitle}>Select products</Text>
+            <Text style={styles.modalTitle}>Selecciona productos</Text>
             <Text style={styles.modalBody}>
-              This list supports multiple selections, which is common in React Native when a service can include several chemicals or treatment products.
+              Esta lista permite múltiples selecciones, algo común en React Native cuando un servicio puede incluir varios químicos o productos de tratamiento.
             </Text>
             {productOptions.map(option => {
               const isSelected = form.products.includes(option.value);
@@ -506,7 +506,7 @@ export function DemoFormScreen() {
               );
             })}
             <Pressable style={styles.primaryButton} onPress={() => setIsProductsPickerVisible(false)}>
-              <Text style={styles.primaryButtonText}>Done</Text>
+              <Text style={styles.primaryButtonText}>Listo</Text>
             </Pressable>
           </Pressable>
         </Pressable>
@@ -516,10 +516,10 @@ export function DemoFormScreen() {
         <Pressable style={styles.modalBackdrop} onPress={() => setActiveDateField(null)}>
           <Pressable style={styles.modalCard} onPress={event => event.stopPropagation()}>
             <Text style={styles.modalTitle}>
-              {activeDateField === 'serviceDate' ? 'Select service date' : 'Select service expiration date'}
+              {activeDateField === 'serviceDate' ? 'Selecciona la fecha de servicio' : 'Selecciona la fecha de vencimiento del servicio'}
             </Text>
             <Text style={styles.modalBody}>
-              iOS renders the native picker inside this modal. Android uses the system date dialog directly.
+              iOS muestra el selector nativo dentro de este modal. Android usa el diálogo del sistema directamente.
             </Text>
             {activeDateField ? (
               <DateTimePicker
@@ -536,7 +536,7 @@ export function DemoFormScreen() {
               />
             ) : null}
             <Pressable style={styles.primaryButton} onPress={() => setActiveDateField(null)}>
-              <Text style={styles.primaryButtonText}>Done</Text>
+              <Text style={styles.primaryButtonText}>Listo</Text>
             </Pressable>
           </Pressable>
         </Pressable>
@@ -545,23 +545,23 @@ export function DemoFormScreen() {
       <Modal visible={previewVisible} animationType="fade" transparent onRequestClose={() => setPreviewVisible(false)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setPreviewVisible(false)}>
           <Pressable style={styles.previewCard} onPress={event => event.stopPropagation()}>
-            <Text style={styles.modalTitle}>Local preview</Text>
-            <Text style={styles.previewRow}>Name: {form.fullName.trim()}</Text>
-            <Text style={styles.previewRow}>Address: {form.address.trim() || 'No address added'}</Text>
-            <Text style={styles.previewRow}>Phone: {form.phone.trim() || 'No phone added'}</Text>
-            <Text style={styles.previewRow}>Mail: {form.email.trim() || 'No mail added'}</Text>
-            <Text style={styles.previewRow}>Date of service: {form.serviceDate.trim() || 'No service date added'}</Text>
+            <Text style={styles.modalTitle}>Vista previa local</Text>
+            <Text style={styles.previewRow}>Nombre: {form.fullName.trim()}</Text>
+            <Text style={styles.previewRow}>Dirección: {form.address.trim() || 'No se agregó dirección'}</Text>
+            <Text style={styles.previewRow}>Teléfono: {form.phone.trim() || 'No se agregó teléfono'}</Text>
+            <Text style={styles.previewRow}>Correo: {form.email.trim() || 'No se agregó correo'}</Text>
+            <Text style={styles.previewRow}>Fecha de servicio: {form.serviceDate.trim() || 'No se agregó fecha de servicio'}</Text>
             <Text style={styles.previewRow}>
-              Date of service expiration: {form.serviceExpirationDate.trim() || 'No expiration date added'}
+              Fecha de vencimiento del servicio: {form.serviceExpirationDate.trim() || 'No se agregó fecha de vencimiento'}
             </Text>
-            <Text style={styles.previewRow}>Service: {selectedService?.label}</Text>
+            <Text style={styles.previewRow}>Servicio: {selectedService?.label}</Text>
             <Text style={styles.previewRow}>
-              Products: {selectedProducts.length > 0 ? selectedProducts.map(product => product.label).join(', ') : 'No products selected'}
+              Productos: {selectedProducts.length > 0 ? selectedProducts.map(product => product.label).join(', ') : 'No se seleccionaron productos'}
             </Text>
-            <Text style={styles.previewRow}>Approved: {form.approved ? 'Yes' : 'No'}</Text>
-            <Text style={styles.previewRow}>Notes: {form.notes.trim() || 'No notes added'}</Text>
+            <Text style={styles.previewRow}>Aprobado: {form.approved ? 'Sí' : 'No'}</Text>
+            <Text style={styles.previewRow}>Notas: {form.notes.trim() || 'No se agregaron notas'}</Text>
             <Text style={styles.previewRow}>
-              Signature captured: {form.signatureDataUrl ? 'Yes, kept in local state only' : 'No'}
+              Firma capturada: {form.signatureDataUrl ? 'Sí, guardada solo en el estado local' : 'No'}
             </Text>
             {form.signatureDataUrl ? (
               <View style={styles.previewSignatureWrap}>
@@ -570,17 +570,17 @@ export function DemoFormScreen() {
             ) : null}
             <View style={styles.previewActions}>
               <Pressable style={styles.secondaryButton} onPress={() => setPreviewVisible(false)}>
-                <Text style={styles.secondaryButtonText}>Close</Text>
+                <Text style={styles.secondaryButtonText}>Cerrar</Text>
               </Pressable>
               <Pressable
                 style={styles.primaryButton}
                 onPress={() => void (async () => {
                   setPreviewVisible(false);
                   await resetForm();
-                  Alert.alert('Demo saved', 'This preview is local only. Nothing was persisted.');
+                  Alert.alert('Demo guardado', 'Esta vista previa es solo local. No se persistió nada.');
                 })()}
               >
-                <Text style={styles.primaryButtonText}>Reset demo</Text>
+                <Text style={styles.primaryButtonText}>Reiniciar demo</Text>
               </Pressable>
             </View>
           </Pressable>
@@ -596,18 +596,18 @@ export function DemoFormScreen() {
         <View style={styles.signatureCaptureScreen}>
           <View style={styles.signatureCaptureHeader}>
             <View>
-              <Text style={styles.signatureCaptureTitle}>Signature capture</Text>
-              <Text style={styles.signatureCaptureSubtitle}>Landscape mode reduces accidental scroll gestures while signing.</Text>
+              <Text style={styles.signatureCaptureTitle}>Captura de firma</Text>
+              <Text style={styles.signatureCaptureSubtitle}>El modo horizontal reduce los gestos accidentales de scroll al firmar.</Text>
             </View>
             <View style={styles.signatureCaptureHeaderActions}>
               <Pressable style={styles.captureSecondaryButton} onPress={clearSignature}>
-                <Text style={styles.captureSecondaryButtonText}>Clear</Text>
+                <Text style={styles.captureSecondaryButtonText}>Borrar</Text>
               </Pressable>
               <Pressable style={styles.capturePrimaryButton} onPress={handleSaveSignature}>
-                <Text style={styles.capturePrimaryButtonText}>{isSubmitting ? 'Saving...' : 'Save'}</Text>
+                <Text style={styles.capturePrimaryButtonText}>{isSubmitting ? 'Guardando...' : 'Guardar'}</Text>
               </Pressable>
               <Pressable style={styles.captureExitButton} onPress={() => void closeSignatureCapture()}>
-                <Text style={styles.captureExitButtonText}>Exit</Text>
+                <Text style={styles.captureExitButtonText}>Salir</Text>
               </Pressable>
             </View>
           </View>
@@ -620,7 +620,7 @@ export function DemoFormScreen() {
               onClear={() => updateField('signatureDataUrl', null)}
               autoClear={false}
               webStyle={signaturePadStyle}
-              descriptionText="Sign above"
+              descriptionText="Firma arriba"
               backgroundColor="#ffffff"
               penColor="#0f172a"
             />

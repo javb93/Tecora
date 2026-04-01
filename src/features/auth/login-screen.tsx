@@ -19,10 +19,10 @@ export function LoginScreen() {
   const parseClerkError = (error: unknown): string => {
     const errors = (error as { errors?: Array<{ message?: string }> })?.errors;
     if (Array.isArray(errors) && errors.length > 0) {
-      return errors[0]?.message || 'Unable to sign in. Please try again.';
+      return errors[0]?.message || 'No se pudo iniciar sesión. Intenta de nuevo.';
     }
 
-    return error instanceof Error ? error.message : 'Unable to sign in. Please try again.';
+    return error instanceof Error ? error.message : 'No se pudo iniciar sesión. Intenta de nuevo.';
   };
 
   const onSignIn = async () => {
@@ -47,11 +47,11 @@ export function LoginScreen() {
         return;
       }
 
-      setErrorMessage('Additional verification is required. This flow is not yet configured in v1.');
+      setErrorMessage('Se requiere verificación adicional. Este flujo aún no está configurado en la v1.');
     } catch (error) {
       const message = parseClerkError(error);
       setErrorMessage(message);
-      Alert.alert('Sign in error', message);
+      Alert.alert('Error de inicio de sesión', message);
     } finally {
       setIsSubmitting(false);
     }
@@ -59,21 +59,21 @@ export function LoginScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Welcome to Tecora</Text>
-      <Text style={styles.subtitle}>Sign in with your work email to continue</Text>
+      <Text style={styles.title}>Bienvenido a Tecora</Text>
+      <Text style={styles.subtitle}>Inicia sesión con tu correo de trabajo para continuar</Text>
 
-      <Text style={styles.label}>Email</Text>
+      <Text style={styles.label}>Correo electrónico</Text>
       <TextInput
         style={styles.input}
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType="email-address"
-        placeholder="technician@yourcompany.com"
+        placeholder="tecnico@tuempresa.com"
         value={identifier}
         onChangeText={setIdentifier}
       />
 
-      <Text style={styles.label}>Password</Text>
+      <Text style={styles.label}>Contraseña</Text>
       <TextInput
         style={styles.input}
         secureTextEntry
@@ -89,7 +89,7 @@ export function LoginScreen() {
         onPress={onSignIn}
         style={[styles.button, !canSubmit && styles.buttonDisabled]}
       >
-        {isSubmitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Sign In</Text>}
+        {isSubmitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Iniciar sesión</Text>}
       </Pressable>
     </View>
   );

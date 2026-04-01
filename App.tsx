@@ -15,9 +15,9 @@ export default function App() {
       <SafeAreaProvider>
         <SafeAreaView style={styles.loadingWrap}>
           <StatusBar style="dark" backgroundColor="#f7f8fb" translucent={false} />
-          <Text style={styles.loadingText}>Clerk key missing</Text>
+          <Text style={styles.loadingText}>Falta la clave de Clerk</Text>
           <Text style={styles.mutedText}>
-            Set EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY in your local environment (.env) and restart Metro.
+            Configura EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY en tu entorno local (.env) y reinicia Metro.
           </Text>
         </SafeAreaView>
       </SafeAreaProvider>
@@ -54,7 +54,7 @@ export default function App() {
               <SafeAreaView style={styles.loadingWrap}>
                 <StatusBar style="dark" backgroundColor="#f7f8fb" translucent={false} />
                 <ActivityIndicator />
-                <Text style={styles.loadingText}>Loading session...</Text>
+                <Text style={styles.loadingText}>Cargando sesión...</Text>
               </SafeAreaView>
             </ClerkLoading>
           </View>

@@ -15,7 +15,7 @@ export function ProtectedHome() {
   const { signOut } = useClerk();
   const { getToken } = useAuth();
   const [devModeEnabled, setDevModeEnabled] = useState(false);
-  const [tokenSnippet, setTokenSnippet] = useState('Hidden until requested');
+  const [tokenSnippet, setTokenSnippet] = useState('Oculto hasta solicitarlo');
   const [activeSection, setActiveSection] = useState<'home' | 'ordenes' | 'developer'>('home');
   const [isMenuVisible, setIsMenuVisible] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -65,7 +65,7 @@ export function ProtectedHome() {
   const refreshTokenPreview = async () => {
     const token = await getToken();
     if (!token) {
-      setTokenSnippet('No token available');
+      setTokenSnippet('No hay token disponible');
       return;
     }
 
@@ -137,7 +137,7 @@ export function ProtectedHome() {
 
       <ScrollView contentContainerStyle={styles.scroll}>
         <Text style={styles.sectionHeader}>Hola, {user?.firstName ?? 'técnico'}</Text>
-        <Text style={styles.subtitle}>Signed in as {user?.firstName ?? user?.emailAddresses?.[0]?.emailAddress}</Text>
+        <Text style={styles.subtitle}>Sesión iniciada como {user?.firstName ?? user?.emailAddresses?.[0]?.emailAddress}</Text>
 
         {activeSection === 'home' && <WorkInProgressSection onOpenDemo={() => navigation.navigate('DemoForm')} />}
         {activeSection === 'ordenes' && <OrdenesSection />}
@@ -161,13 +161,13 @@ export function ProtectedHome() {
           </Animated.View>
           <Animated.View style={[styles.drawer, menuTranslate]}>
             <View style={{ paddingTop: insets.top + 8 }}>
-              <Text style={styles.menuTitle}>Menu</Text>
+              <Text style={styles.menuTitle}>Menú</Text>
             </View>
             <Pressable
               style={[styles.menuItem, activeSection === 'home' ? styles.menuItemActive : undefined]}
               onPress={openHome}
             >
-              <Text style={styles.menuItemText}>Home</Text>
+              <Text style={styles.menuItemText}>Inicio</Text>
             </Pressable>
             <Pressable
               style={[styles.menuItem, activeSection === 'ordenes' ? styles.menuItemActive : undefined]}
@@ -179,16 +179,16 @@ export function ProtectedHome() {
               style={[styles.menuItem, activeSection === 'developer' ? styles.menuItemActive : undefined]}
               onPress={openDeveloper}
             >
-              <Text style={styles.menuItemText}>Developer settings</Text>
+              <Text style={styles.menuItemText}>Configuración de desarrollador</Text>
             </Pressable>
-            <Text style={styles.menuSection}>Actions</Text>
+            <Text style={styles.menuSection}>Acciones</Text>
             <Pressable style={styles.menuItem} onPress={() => void signOut()}>
-              <Text style={[styles.menuItemText, { color: '#dc2626' }]}>Sign out</Text>
+              <Text style={[styles.menuItemText, { color: '#dc2626' }]}>Cerrar sesión</Text>
             </Pressable>
             <Pressable style={styles.closeItem} onPress={closeDrawer}>
-              <Text style={styles.closeText}>Close menu</Text>
+              <Text style={styles.closeText}>Cerrar menú</Text>
             </Pressable>
-            <Text style={styles.menuHint}>Use this drawer to switch between Home, Ordenes and developer tools.</Text>
+            <Text style={styles.menuHint}>Usa este menú para cambiar entre Inicio, Ordenes y herramientas de desarrollador.</Text>
           </Animated.View>
         </>
       )}
@@ -199,12 +199,12 @@ export function ProtectedHome() {
 function WorkInProgressSection({ onOpenDemo }: { onOpenDemo: () => void }) {
   return (
     <View style={styles.row}>
-      <Text style={styles.sectionHeader}>Work in progress</Text>
-      <Text style={styles.cardText}>Home is focused on v1 iteration. Full technician workflows will arrive next.</Text>
+      <Text style={styles.sectionHeader}>Trabajo en progreso</Text>
+      <Text style={styles.cardText}>Inicio está enfocado en la iteración v1. Los flujos completos para técnicos llegarán después.</Text>
       <Pressable style={styles.demoButton} onPress={onOpenDemo}>
         <Text style={styles.demoButtonText}>Demo</Text>
       </Pressable>
-      <Text style={styles.muted}>Use this shortcut to open the local-only form prototype behind login.</Text>
+      <Text style={styles.muted}>Usa este acceso directo para abrir el prototipo local del formulario detrás del inicio de sesión.</Text>
     </View>
   );
 }
@@ -213,8 +213,8 @@ function OrdenesSection() {
   return (
     <View style={styles.row}>
       <Text style={styles.sectionHeader}>Ordenes</Text>
-      <Text style={styles.cardText}>Ordenes module placeholder. Here we will display assigned work orders.</Text>
-      <Text style={styles.muted}>Planned fields: order list, status, priority, and sync state.</Text>
+      <Text style={styles.cardText}>Marcador de posición del módulo de ordenes. Aquí mostraremos las órdenes de trabajo asignadas.</Text>
+      <Text style={styles.muted}>Campos planeados: lista de órdenes, estado, prioridad y estado de sincronización.</Text>
     </View>
   );
 }
@@ -234,17 +234,17 @@ function DeveloperSection({
 }) {
   return (
     <View style={styles.row}>
-      <Text style={styles.sectionHeader}>Developer settings</Text>
-      <Text style={styles.cardText}>Use this screen for debug toggles and environment validation.</Text>
+      <Text style={styles.sectionHeader}>Configuración de desarrollador</Text>
+      <Text style={styles.cardText}>Usa esta pantalla para activar opciones de depuración y validar el entorno.</Text>
       <Pressable style={styles.menuItem} onPress={onToggleDeveloperMode}>
-        <Text style={styles.menuItemText}>Developer mode: {devModeEnabled ? 'ON' : 'OFF'}</Text>
+        <Text style={styles.menuItemText}>Modo desarrollador: {devModeEnabled ? 'ACTIVO' : 'INACTIVO'}</Text>
       </Pressable>
       <Pressable style={styles.menuItem} onPress={onRefreshToken}>
-        <Text style={styles.menuItemText}>Preview Clerk session token</Text>
+        <Text style={styles.menuItemText}>Ver token de sesión de Clerk</Text>
       </Pressable>
-      <Text style={styles.cardText}>Session token snippet: {tokenSnippet}</Text>
+      <Text style={styles.cardText}>Fragmento del token de sesión: {tokenSnippet}</Text>
       <Pressable style={styles.menuItemDanger} onPress={onSignOut}>
-        <Text style={styles.menuItemDangerText}>Sign out</Text>
+        <Text style={styles.menuItemDangerText}>Cerrar sesión</Text>
       </Pressable>
     </View>
   );
