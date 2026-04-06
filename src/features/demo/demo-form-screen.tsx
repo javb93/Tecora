@@ -1,3 +1,4 @@
+import { useAuth, useUser } from '@clerk/clerk-expo';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -16,10 +17,25 @@ import DateTimePicker, {
   DateTimePickerAndroid,
   DateTimePickerEvent,
 } from '@react-native-community/datetimepicker';
+import * as Sharing from 'expo-sharing';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import SignatureCanvas, { SignatureViewRef } from 'react-native-signature-canvas';
 
+import {
+  AcceptanceApiError,
+  downloadWorkAcceptancePdf,
+  fetchWorkAcceptanceStatus,
+  submitWorkAcceptance,
+} from '../acceptance/acceptance-api';
+import { flushQueuedAcceptanceSubmissions, queueAcceptanceSubmission } from '../acceptance/acceptance-sync';
+import type {
+  WorkAcceptanceResponse,
+  WorkAcceptanceStatus,
+  WorkAcceptanceSubmission,
+} from '../acceptance/acceptance-types';
+
 type DemoFormState = {
+  workOrderId: string;
   fullName: string;
   address: string;
   phone: string;
@@ -32,6 +48,9 @@ type DemoFormState = {
   approved: boolean;
   signatureDataUrl: string | null;
 };
+
+type SubmissionPhase = 'idle' | 'submitting' | 'queued' | 'submitted' | 'failed';
+type PDFDownloadState = 'idle' | 'downloading' | 'ready' | 'failed';
 
 type ServiceOption = {
   label: string;
@@ -82,6 +101,21 @@ const productOptions: ServiceOption[] = [
   },
 ];
 
+const initialFormState: DemoFormState = {
+  workOrderId: '',
+  fullName: '',
+  address: '',
+  phone: '',
+  email: '',
+  serviceDate: '',
+  serviceExpirationDate: '',
+  serviceType: null,
+  products: [],
+  notes: '',
+  approved: false,
+  signatureDataUrl: null,
+};
+
 const signaturePadStyle = `
   .m-signature-pad {
     box-shadow: none;
@@ -112,29 +146,31 @@ const signaturePadStyle = `
   }
 `;
 
+const POLL_INTERVAL_MS = 6000;
+const MAX_POLL_DURATION_MS = 3 * 60 * 1000;
+
 export function DemoFormScreen() {
+  const { getToken } = useAuth();
+  const { user } = useUser();
   const signatureRef = useRef<SignatureViewRef>(null);
   const previousOrientationLockRef = useRef<ScreenOrientation.OrientationLock | null>(null);
+  const pollStartedAtRef = useRef<number | null>(null);
   const [activeDateField, setActiveDateField] = useState<ActiveDateField>(null);
-  const [form, setForm] = useState<DemoFormState>({
-    fullName: '',
-    address: '',
-    phone: '',
-    email: '',
-    serviceDate: '',
-    serviceExpirationDate: '',
-    serviceType: null,
-    products: [],
-    notes: '',
-    approved: false,
-    signatureDataUrl: null,
-  });
+  const [form, setForm] = useState<DemoFormState>(initialFormState);
   const [isServicePickerVisible, setIsServicePickerVisible] = useState(false);
   const [isProductsPickerVisible, setIsProductsPickerVisible] = useState(false);
   const [isSignatureCaptureVisible, setIsSignatureCaptureVisible] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSavingSignature, setIsSavingSignature] = useState(false);
   const [validationMessage, setValidationMessage] = useState('');
   const [previewVisible, setPreviewVisible] = useState(false);
+  const [submissionPhase, setSubmissionPhase] = useState<SubmissionPhase>('idle');
+  const [submissionMessage, setSubmissionMessage] = useState('');
+  const [latestResponse, setLatestResponse] = useState<WorkAcceptanceResponse | null>(null);
+  const [latestStatus, setLatestStatus] = useState<WorkAcceptanceStatus | null>(null);
+  const [pdfDownloadState, setPdfDownloadState] = useState<PDFDownloadState>('idle');
+  const [pdfDownloadMessage, setPdfDownloadMessage] = useState('');
+  const [isRefreshingStatus, setIsRefreshingStatus] = useState(false);
+  const [pollingTimedOut, setPollingTimedOut] = useState(false);
 
   const selectedService = useMemo(
     () => serviceOptions.find(option => option.value === form.serviceType) ?? null,
@@ -145,12 +181,152 @@ export function DemoFormScreen() {
     [form.products],
   );
   const activeDateValue = activeDateField ? parseDateValue(form[activeDateField]) : new Date();
+  const resolvedStatus = latestStatus ?? latestResponse;
+  const activeAcceptanceId = latestResponse?.acceptanceId ?? null;
+  const canDownloadPdf = latestStatus?.pdfStatus === 'generated' && !!activeAcceptanceId;
+  const canRefreshStatus = !!activeAcceptanceId && submissionPhase !== 'submitting' && pdfDownloadState !== 'downloading';
+  const resolvedPdfStatus = resolvedStatus?.pdfStatus ?? (submissionPhase === 'queued' ? 'pending' : null);
+  const resolvedEmailStatus = resolvedStatus?.emailStatus ?? (submissionPhase === 'queued' ? 'pending' : null);
+
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+
+    setForm(current => ({
+      ...current,
+      fullName: current.fullName || user.fullName || '',
+      email: current.email || user.primaryEmailAddress?.emailAddress || '',
+    }));
+  }, [user]);
 
   useEffect(() => {
     return () => {
       void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const flushQueue = async () => {
+      const token = await getToken();
+      if (!token) {
+        return;
+      }
+
+      try {
+        const processed = await flushQueuedAcceptanceSubmissions(token);
+        if (!cancelled && processed.length > 0) {
+          const newest = processed[processed.length - 1]?.response ?? null;
+          setLatestResponse(newest);
+          setLatestStatus(null);
+          setSubmissionPhase('submitted');
+          setPollingTimedOut(false);
+          setSubmissionMessage(
+            processed.length === 1
+              ? 'Se sincronizó 1 aceptación pendiente. El backend ya está generando el PDF.'
+              : `Se sincronizaron ${processed.length} aceptaciones pendientes. El backend está generando el PDF de la más reciente.`,
+          );
+        }
+      } catch {
+        return;
+      }
+    };
+
+    void flushQueue();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [getToken]);
+
+  const fetchAcceptanceStatus = async (mode: 'manual' | 'polling' = 'manual') => {
+    if (!activeAcceptanceId) {
+      return false;
+    }
+
+    const token = await getToken();
+    if (!token) {
+      setSubmissionMessage('No se pudo obtener el token de autenticación para consultar el estado del PDF.');
+      return false;
+    }
+
+    if (mode === 'manual') {
+      setIsRefreshingStatus(true);
+    }
+
+    try {
+      const status = await fetchWorkAcceptanceStatus(activeAcceptanceId, token);
+      setLatestStatus(status);
+      setPollingTimedOut(false);
+      setSubmissionMessage(getStatusMessage(status));
+
+      if (status.pdfStatus === 'generated') {
+        setPdfDownloadMessage('El PDF ya está listo para guardarse o compartirse.');
+      } else if (status.pdfStatus === 'failed' && pdfDownloadState !== 'downloading') {
+        setPdfDownloadMessage('El backend registró la aceptación, pero reportó un fallo al generar el PDF.');
+      } else if (pdfDownloadState !== 'downloading') {
+        setPdfDownloadMessage('');
+      }
+
+      return status.pdfStatus === 'pending';
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'La aceptación se envió, pero no se pudo consultar su estado actual.';
+      setSubmissionMessage(message);
+      return false;
+    } finally {
+      if (mode === 'manual') {
+        setIsRefreshingStatus(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!activeAcceptanceId) {
+      pollStartedAtRef.current = null;
+      return;
+    }
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    pollStartedAtRef.current = Date.now();
+    setPollingTimedOut(false);
+
+    const pollStatus = async () => {
+      if (cancelled) {
+        return;
+      }
+
+      const startedAt = pollStartedAtRef.current;
+      if (startedAt && Date.now() - startedAt >= MAX_POLL_DURATION_MS) {
+        setPollingTimedOut(true);
+        setSubmissionMessage(
+          'La aceptación sigue en seguimiento, pero el sondeo automático se detuvo para el demo. Usa "Actualizar estado" para seguir consultando.',
+        );
+        return;
+      }
+
+      const shouldContinue = await fetchAcceptanceStatus('polling');
+      if (!cancelled && shouldContinue) {
+        timer = setTimeout(() => {
+          void pollStatus();
+        }, POLL_INTERVAL_MS);
+      }
+    };
+
+    void pollStatus();
+
+    return () => {
+      cancelled = true;
+      if (timer) {
+        clearTimeout(timer);
+      }
+    };
+  }, [activeAcceptanceId]);
 
   const updateField = <Field extends keyof DemoFormState>(field: Field, value: DemoFormState[Field]) => {
     setForm(current => ({ ...current, [field]: value }));
@@ -182,8 +358,24 @@ export function DemoFormScreen() {
   };
 
   const validate = (candidate: DemoFormState) => {
+    if (!candidate.workOrderId.trim()) {
+      return 'El identificador de la orden de trabajo es obligatorio.';
+    }
+
     if (!candidate.fullName.trim()) {
       return 'El nombre completo es obligatorio.';
+    }
+
+    if (!candidate.email.trim()) {
+      return 'El correo del cliente es obligatorio.';
+    }
+
+    if (!candidate.serviceDate.trim()) {
+      return 'Selecciona la fecha de servicio.';
+    }
+
+    if (!candidate.serviceExpirationDate.trim()) {
+      return 'Selecciona la fecha de vencimiento del servicio.';
     }
 
     if (!candidate.serviceType) {
@@ -196,6 +388,12 @@ export function DemoFormScreen() {
 
     if (!candidate.signatureDataUrl) {
       return 'Captura una firma antes de continuar.';
+    }
+
+    try {
+      normalizeSignatureDataUrl(candidate.signatureDataUrl);
+    } catch (error) {
+      return error instanceof Error ? error.message : 'La firma capturada no tiene un formato válido.';
     }
 
     return '';
@@ -212,7 +410,7 @@ export function DemoFormScreen() {
 
   const handleSignatureSaved = async (signatureDataUrl: string) => {
     setForm(current => ({ ...current, signatureDataUrl }));
-    setIsSubmitting(false);
+    setIsSavingSignature(false);
     setValidationMessage(current =>
       current === 'Captura una firma antes de continuar.' ? '' : current,
     );
@@ -220,7 +418,7 @@ export function DemoFormScreen() {
   };
 
   const handleEmptySignature = () => {
-    setIsSubmitting(false);
+    setIsSavingSignature(false);
     setValidationMessage('Agrega una firma antes de guardarla.');
   };
 
@@ -255,28 +453,132 @@ export function DemoFormScreen() {
   };
 
   const handleSaveSignature = () => {
-    setIsSubmitting(true);
+    setIsSavingSignature(true);
     signatureRef.current?.readSignature();
   };
 
   const resetForm = async () => {
     signatureRef.current?.clearSignature();
     setForm({
-      fullName: '',
-      address: '',
-      phone: '',
-      email: '',
-      serviceDate: '',
-      serviceExpirationDate: '',
-      serviceType: null,
-      products: [],
-      notes: '',
-      approved: false,
-      signatureDataUrl: null,
+      ...initialFormState,
+      fullName: user?.fullName || '',
+      email: user?.primaryEmailAddress?.emailAddress || '',
     });
     setValidationMessage('');
     setPreviewVisible(false);
+    setSubmissionPhase('idle');
+    setSubmissionMessage('');
+    setLatestResponse(null);
+    setLatestStatus(null);
+    setPdfDownloadState('idle');
+    setPdfDownloadMessage('');
+    setIsRefreshingStatus(false);
+    setPollingTimedOut(false);
+    pollStartedAtRef.current = null;
     await closeSignatureCapture();
+  };
+
+  const handleSubmitAcceptance = async () => {
+    const errorMessage = validate(form);
+    setValidationMessage(errorMessage);
+
+    if (errorMessage) {
+      return;
+    }
+
+    const token = await getToken();
+    if (!token) {
+      setSubmissionPhase('failed');
+      setSubmissionMessage('No se pudo obtener el token de autenticación para enviar la aceptación.');
+      return;
+    }
+
+    const submission = buildSubmissionPayload(form, user?.id);
+    setSubmissionPhase('submitting');
+    setSubmissionMessage('Enviando aceptación al backend...');
+    setPdfDownloadState('idle');
+    setPdfDownloadMessage('');
+    setPollingTimedOut(false);
+
+    try {
+      const response = await submitWorkAcceptance(submission, token);
+      setLatestResponse(response);
+      setLatestStatus(null);
+      setPreviewVisible(false);
+      setSubmissionPhase('submitted');
+      setSubmissionMessage('Aceptación enviada. El backend está generando el PDF antes de habilitar la descarga.');
+      Alert.alert('Aceptación enviada', 'La aceptación fue registrada. El PDF se está generando en el backend.');
+    } catch (error) {
+      if (shouldQueueSubmission(error)) {
+        await queueAcceptanceSubmission(submission);
+        setPreviewVisible(false);
+        setSubmissionPhase('queued');
+        setSubmissionMessage('Sin conexión con el backend. La aceptación quedó guardada localmente y se sincronizará después.');
+        Alert.alert(
+          'Aceptación en cola',
+          'No fue posible contactar al backend. La solicitud quedó guardada para enviarse después.',
+        );
+        return;
+      }
+
+      const message = error instanceof Error ? error.message : 'No se pudo enviar la aceptación.';
+      setSubmissionPhase('failed');
+      setSubmissionMessage(message);
+      Alert.alert('Error al enviar', message);
+    }
+  };
+
+  const handleRefreshStatus = async () => {
+    const shouldContinue = await fetchAcceptanceStatus('manual');
+    if (shouldContinue) {
+      pollStartedAtRef.current = Date.now();
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!activeAcceptanceId) {
+      return;
+    }
+
+    const token = await getToken();
+    if (!token) {
+      setPdfDownloadState('failed');
+      setPdfDownloadMessage('No se pudo obtener el token para descargar el PDF.');
+      return;
+    }
+
+    setPdfDownloadState('downloading');
+    setPdfDownloadMessage('Descargando PDF generado por el backend...');
+
+    try {
+      const file = await downloadWorkAcceptancePdf(activeAcceptanceId, token, latestStatus?.pdfUrl);
+      const sharingAvailable = await Sharing.isAvailableAsync();
+
+      if (sharingAvailable) {
+        await Sharing.shareAsync(file.uri, {
+          mimeType: file.contentType,
+          dialogTitle: 'Guardar o compartir PDF de aceptación',
+          UTI: 'com.adobe.pdf',
+        });
+        setPdfDownloadState('ready');
+        setPdfDownloadMessage('El PDF se descargó y quedó listo para compartirse o guardarse.');
+        return;
+      }
+
+      setPdfDownloadState('ready');
+      setPdfDownloadMessage(
+        `El PDF se descargó en ${file.filename}, pero este dispositivo no puede abrir la hoja para compartir.`,
+      );
+      Alert.alert(
+        'PDF descargado',
+        'El archivo se descargó correctamente, pero este dispositivo no puede abrir la hoja para compartir.',
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'No se pudo descargar el PDF generado.';
+      setPdfDownloadState('failed');
+      setPdfDownloadMessage(message);
+      Alert.alert('No se pudo descargar el PDF', message);
+    }
   };
 
   return (
@@ -292,18 +594,95 @@ export function DemoFormScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.heroCard}>
-            <Text style={styles.eyebrow}>Prototipo solo UI</Text>
-            <Text style={styles.title}>Formulario demo</Text>
+            <Text style={styles.eyebrow}>Pipeline backend</Text>
+            <Text style={styles.title}>Aceptación de trabajo</Text>
             <Text style={styles.subtitle}>
-              Esta pantalla mantiene todo en el estado del componente para que puedas enfocarte en los componentes base de formularios en React Native antes de conectar el backend.
+              Esta pantalla ya prepara el payload para el backend, captura la firma, envía la aceptación con autenticación y deja solicitudes en cola si no hay conexión.
             </Text>
           </View>
+
+          {(submissionPhase !== 'idle' || resolvedStatus) && (
+            <View style={styles.statusCard}>
+              <Text style={styles.sectionTitle}>Estado del documento</Text>
+              <Text style={styles.statusMessage}>
+                {submissionMessage || 'Seguimiento activo de la aceptación enviada.'}
+              </Text>
+              {latestResponse?.acceptanceId ? (
+                <Text style={styles.statusMeta}>Aceptación: {latestResponse.acceptanceId}</Text>
+              ) : null}
+              <Text style={styles.statusMeta}>
+                PDF: {formatProcessingStatus(resolvedPdfStatus)}
+              </Text>
+              <Text style={styles.statusMeta}>
+                Correo: {formatEmailStatus(resolvedEmailStatus)}
+              </Text>
+              {latestStatus?.updatedAt ? (
+                <Text style={styles.statusTimestamp}>
+                  Ultima actualizacion: {formatStatusTimestamp(latestStatus.updatedAt)}
+                </Text>
+              ) : null}
+              {pdfDownloadMessage ? (
+                <Text
+                  style={[
+                    styles.statusNote,
+                    pdfDownloadState === 'failed' ? styles.statusNoteError : styles.statusNoteSuccess,
+                  ]}
+                >
+                  {pdfDownloadMessage}
+                </Text>
+              ) : null}
+              {pollingTimedOut ? (
+                <Text style={styles.statusNote}>
+                  El sondeo automatico se detuvo para evitar que el demo quede colgado. Puedes seguir consultando manualmente.
+                </Text>
+              ) : null}
+              <View style={styles.statusActions}>
+                <Pressable
+                  style={[
+                    styles.secondaryButton,
+                    styles.statusActionButton,
+                    !canRefreshStatus && styles.actionButtonDisabled,
+                  ]}
+                  disabled={!canRefreshStatus || isRefreshingStatus}
+                  onPress={() => void handleRefreshStatus()}
+                >
+                  <Text style={styles.secondaryButtonText}>
+                    {isRefreshingStatus ? 'Actualizando...' : 'Actualizar estado'}
+                  </Text>
+                </Pressable>
+                {canDownloadPdf ? (
+                  <Pressable
+                    style={[
+                      styles.primaryButton,
+                      styles.statusActionButton,
+                      pdfDownloadState === 'downloading' && styles.primaryButtonDisabled,
+                    ]}
+                    disabled={pdfDownloadState === 'downloading'}
+                    onPress={() => void handleDownloadPdf()}
+                  >
+                    <Text style={styles.primaryButtonText}>
+                      {pdfDownloadState === 'downloading' ? 'Descargando...' : 'Guardar / compartir PDF'}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          )}
 
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Campos del formulario</Text>
             <Text style={styles.sectionBody}>
-              En React Native usas `TextInput` para capturar texto. No existe una capa de formularios del navegador, así que los inputs se controlan por completo desde el estado del componente.
+              El móvil captura datos y firma. El backend persiste la aceptación, genera el PDF y envía el correo.
             </Text>
+
+            <Text style={styles.label}>Orden de trabajo</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="WO-2026-0001"
+              autoCapitalize="characters"
+              value={form.workOrderId}
+              onChangeText={value => updateField('workOrderId', value)}
+            />
 
             <Text style={styles.label}>Nombre completo</Text>
             <TextInput
@@ -363,9 +742,6 @@ export function DemoFormScreen() {
               </Text>
               <Text style={styles.selectChevron}>▾</Text>
             </Pressable>
-            <Text style={styles.helperText}>
-              En web podrías usar un {'<select>'} nativo. En React Native es común construir selectores personalizados porque no existe un control DOM equivalente.
-            </Text>
 
             <Text style={styles.label}>Productos</Text>
             <Pressable style={styles.selectTrigger} onPress={() => setIsProductsPickerVisible(true)}>
@@ -376,9 +752,6 @@ export function DemoFormScreen() {
               </Text>
               <Text style={styles.selectChevron}>▾</Text>
             </Pressable>
-            <Text style={styles.helperText}>
-              Este selector permite múltiples opciones, así que se comporta más como una lista de selección personalizada que como un dropdown web.
-            </Text>
             {selectedProducts.length > 0 ? (
               <View style={styles.selectedProductsWrap}>
                 {selectedProducts.map(product => (
@@ -407,9 +780,9 @@ export function DemoFormScreen() {
                 {form.approved ? <Text style={styles.checkboxCheck}>✓</Text> : null}
               </View>
               <View style={styles.checkboxCopy}>
-                <Text style={styles.checkboxTitle}>Aprobación confirmada</Text>
+                <Text style={styles.checkboxTitle}>Aceptación confirmada</Text>
                 <Text style={styles.checkboxDescription}>
-                  `Pressable` es el equivalente más común en React Native a un botón o contenedor clicable en la web.
+                  Esta marca representa la conformidad del cliente antes de enviar la aceptación al backend.
                 </Text>
               </View>
             </Pressable>
@@ -418,13 +791,13 @@ export function DemoFormScreen() {
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Firma</Text>
             <Text style={styles.sectionBody}>
-              El paso de firma ahora abre un modo dedicado en horizontal para que el gesto táctil quede aislado del scroll del formulario. Esta es una solución común en móvil cuando una superficie gestual entra en conflicto con el desplazamiento vertical.
+              La firma se captura como imagen PNG, se normaliza antes del envío y viaja en el payload para que el backend la inserte en el PDF.
             </Text>
 
             <View style={styles.signatureSummary}>
               <Text style={styles.signatureSummaryLabel}>Estado</Text>
               <Text style={styles.signatureSummaryValue}>
-                {form.signatureDataUrl ? 'Firma capturada y guardada en el estado local' : 'Aún no se ha capturado una firma'}
+                {form.signatureDataUrl ? 'Firma capturada y lista para enviarse al backend' : 'Aún no se ha capturado una firma'}
               </Text>
             </View>
 
@@ -439,7 +812,7 @@ export function DemoFormScreen() {
                 <Text style={styles.secondaryButtonText}>Borrar firma guardada</Text>
               </Pressable>
               <Pressable style={[styles.primaryButton, styles.previewButton]} onPress={handleSavePreview}>
-                <Text style={styles.primaryButtonText}>Guardar vista previa</Text>
+                <Text style={styles.primaryButtonText}>Revisar y enviar</Text>
               </Pressable>
             </View>
 
@@ -452,9 +825,7 @@ export function DemoFormScreen() {
         <Pressable style={styles.modalBackdrop} onPress={() => setIsServicePickerVisible(false)}>
           <Pressable style={styles.modalCard} onPress={event => event.stopPropagation()}>
             <Text style={styles.modalTitle}>Selecciona un tipo de servicio</Text>
-            <Text style={styles.modalBody}>
-              Este es un selector personalizado. En React Native normalmente lo compones con `Modal`, `Pressable` y vistas comunes.
-            </Text>
+            <Text style={styles.modalBody}>El valor seleccionado se enviará tal cual en el payload de aceptación.</Text>
             {serviceOptions.map(option => (
               <Pressable
                 key={option.value}
@@ -476,9 +847,7 @@ export function DemoFormScreen() {
         <Pressable style={styles.modalBackdrop} onPress={() => setIsProductsPickerVisible(false)}>
           <Pressable style={styles.modalCard} onPress={event => event.stopPropagation()}>
             <Text style={styles.modalTitle}>Selecciona productos</Text>
-            <Text style={styles.modalBody}>
-              Esta lista permite múltiples selecciones, algo común en React Native cuando un servicio puede incluir varios químicos o productos de tratamiento.
-            </Text>
+            <Text style={styles.modalBody}>Los productos se enviarán como un arreglo de identificadores en la aceptación.</Text>
             {productOptions.map(option => {
               const isSelected = form.products.includes(option.value);
 
@@ -545,24 +914,21 @@ export function DemoFormScreen() {
       <Modal visible={previewVisible} animationType="fade" transparent onRequestClose={() => setPreviewVisible(false)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setPreviewVisible(false)}>
           <Pressable style={styles.previewCard} onPress={event => event.stopPropagation()}>
-            <Text style={styles.modalTitle}>Vista previa local</Text>
+            <Text style={styles.modalTitle}>Resumen antes de enviar</Text>
+            <Text style={styles.previewRow}>Orden: {form.workOrderId.trim()}</Text>
             <Text style={styles.previewRow}>Nombre: {form.fullName.trim()}</Text>
             <Text style={styles.previewRow}>Dirección: {form.address.trim() || 'No se agregó dirección'}</Text>
             <Text style={styles.previewRow}>Teléfono: {form.phone.trim() || 'No se agregó teléfono'}</Text>
-            <Text style={styles.previewRow}>Correo: {form.email.trim() || 'No se agregó correo'}</Text>
-            <Text style={styles.previewRow}>Fecha de servicio: {form.serviceDate.trim() || 'No se agregó fecha de servicio'}</Text>
-            <Text style={styles.previewRow}>
-              Fecha de vencimiento del servicio: {form.serviceExpirationDate.trim() || 'No se agregó fecha de vencimiento'}
-            </Text>
+            <Text style={styles.previewRow}>Correo: {form.email.trim()}</Text>
+            <Text style={styles.previewRow}>Fecha de servicio: {form.serviceDate.trim()}</Text>
+            <Text style={styles.previewRow}>Fecha de vencimiento: {form.serviceExpirationDate.trim()}</Text>
             <Text style={styles.previewRow}>Servicio: {selectedService?.label}</Text>
             <Text style={styles.previewRow}>
               Productos: {selectedProducts.length > 0 ? selectedProducts.map(product => product.label).join(', ') : 'No se seleccionaron productos'}
             </Text>
             <Text style={styles.previewRow}>Aprobado: {form.approved ? 'Sí' : 'No'}</Text>
             <Text style={styles.previewRow}>Notas: {form.notes.trim() || 'No se agregaron notas'}</Text>
-            <Text style={styles.previewRow}>
-              Firma capturada: {form.signatureDataUrl ? 'Sí, guardada solo en el estado local' : 'No'}
-            </Text>
+            <Text style={styles.previewRow}>Técnico autenticado: {user?.id ?? 'No disponible'}</Text>
             {form.signatureDataUrl ? (
               <View style={styles.previewSignatureWrap}>
                 <Image source={{ uri: form.signatureDataUrl }} style={styles.previewSignatureImage} resizeMode="contain" />
@@ -573,14 +939,13 @@ export function DemoFormScreen() {
                 <Text style={styles.secondaryButtonText}>Cerrar</Text>
               </Pressable>
               <Pressable
-                style={styles.primaryButton}
-                onPress={() => void (async () => {
-                  setPreviewVisible(false);
-                  await resetForm();
-                  Alert.alert('Demo guardado', 'Esta vista previa es solo local. No se persistió nada.');
-                })()}
+                style={[styles.primaryButton, submissionPhase === 'submitting' && styles.primaryButtonDisabled]}
+                disabled={submissionPhase === 'submitting'}
+                onPress={() => void handleSubmitAcceptance()}
               >
-                <Text style={styles.primaryButtonText}>Reiniciar demo</Text>
+                <Text style={styles.primaryButtonText}>
+                  {submissionPhase === 'submitting' ? 'Enviando...' : 'Enviar aceptación'}
+                </Text>
               </Pressable>
             </View>
           </Pressable>
@@ -597,14 +962,14 @@ export function DemoFormScreen() {
           <View style={styles.signatureCaptureHeader}>
             <View>
               <Text style={styles.signatureCaptureTitle}>Captura de firma</Text>
-              <Text style={styles.signatureCaptureSubtitle}>El modo horizontal reduce los gestos accidentales de scroll al firmar.</Text>
+              <Text style={styles.signatureCaptureSubtitle}>La firma se guardará como imagen PNG para enviarla al backend.</Text>
             </View>
             <View style={styles.signatureCaptureHeaderActions}>
               <Pressable style={styles.captureSecondaryButton} onPress={clearSignature}>
                 <Text style={styles.captureSecondaryButtonText}>Borrar</Text>
               </Pressable>
               <Pressable style={styles.capturePrimaryButton} onPress={handleSaveSignature}>
-                <Text style={styles.capturePrimaryButtonText}>{isSubmitting ? 'Guardando...' : 'Guardar'}</Text>
+                <Text style={styles.capturePrimaryButtonText}>{isSavingSignature ? 'Guardando...' : 'Guardar'}</Text>
               </Pressable>
               <Pressable style={styles.captureExitButton} onPress={() => void closeSignatureCapture()}>
                 <Text style={styles.captureExitButtonText}>Salir</Text>
@@ -672,6 +1037,47 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     padding: 18,
   },
+  statusCard: {
+    backgroundColor: '#ecfeff',
+    borderWidth: 1,
+    borderColor: '#a5f3fc',
+    borderRadius: 18,
+    padding: 18,
+    gap: 6,
+  },
+  statusMessage: {
+    color: '#164e63',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  statusMeta: {
+    color: '#0f172a',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  statusTimestamp: {
+    color: '#475569',
+    fontSize: 13,
+  },
+  statusNote: {
+    color: '#164e63',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  statusNoteSuccess: {
+    color: '#166534',
+  },
+  statusNoteError: {
+    color: '#b91c1c',
+  },
+  statusActions: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 6,
+  },
+  statusActionButton: {
+    flex: 1,
+  },
   sectionTitle: {
     color: '#0f172a',
     fontSize: 18,
@@ -725,12 +1131,6 @@ const styles = StyleSheet.create({
   selectChevron: {
     color: '#64748b',
     fontSize: 18,
-  },
-  helperText: {
-    color: '#64748b',
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 8,
   },
   selectedProductsWrap: {
     marginTop: 10,
@@ -797,14 +1197,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
   },
-  signatureFrame: {
-    height: 260,
-    borderWidth: 1,
-    borderColor: '#dbe4f0',
-    borderRadius: 18,
-    overflow: 'hidden',
-    backgroundColor: '#ffffff',
-  },
   signatureActions: {
     marginTop: 14,
     flexDirection: 'row',
@@ -841,6 +1233,9 @@ const styles = StyleSheet.create({
   },
   primaryButtonDisabled: {
     opacity: 0.7,
+  },
+  actionButtonDisabled: {
+    opacity: 0.55,
   },
   primaryButtonText: {
     color: '#ffffff',
@@ -1076,4 +1471,110 @@ function formatDateValue(date: Date) {
   const day = `${date.getDate()}`.padStart(2, '0');
 
   return `${year}-${month}-${day}`;
+}
+
+function normalizeSignatureDataUrl(signatureDataUrl: string) {
+  const normalizedValue = signatureDataUrl.trim();
+  const pngPrefix = 'data:image/png;base64,';
+
+  if (normalizedValue.startsWith(pngPrefix)) {
+    const base64 = normalizedValue.slice(pngPrefix.length);
+    validateBase64(base64);
+    return `${pngPrefix}${base64}`;
+  }
+
+  validateBase64(normalizedValue);
+  return `${pngPrefix}${normalizedValue}`;
+}
+
+function validateBase64(value: string) {
+  if (!value || !/^[A-Za-z0-9+/=]+$/.test(value)) {
+    throw new Error('La firma capturada no tiene un formato PNG base64 válido.');
+  }
+}
+
+function buildSubmissionPayload(
+  form: DemoFormState,
+  technicianId?: string,
+): WorkAcceptanceSubmission {
+  return {
+    workOrderId: form.workOrderId.trim(),
+    customerName: form.fullName.trim(),
+    customerEmail: form.email.trim(),
+    serviceDate: form.serviceDate.trim(),
+    serviceExpirationDate: form.serviceExpirationDate.trim(),
+    serviceType: form.serviceType ?? '',
+    products: form.products,
+    notes: form.notes.trim(),
+    approved: form.approved,
+    signatureImageBase64: normalizeSignatureDataUrl(form.signatureDataUrl ?? ''),
+    signedAt: new Date().toISOString(),
+    signedByTechnicianId: technicianId ?? 'unknown-technician',
+  };
+}
+
+function shouldQueueSubmission(error: unknown) {
+  if (error instanceof TypeError) {
+    return true;
+  }
+
+  if (error instanceof AcceptanceApiError) {
+    if (!error.status) {
+      return false;
+    }
+
+    return error.status >= 500;
+  }
+
+  return false;
+}
+
+function formatProcessingStatus(status: WorkAcceptanceResponse['pdfStatus'] | null) {
+  switch (status) {
+    case 'pending':
+      return 'Generando documento';
+    case 'generated':
+      return 'Documento generado';
+    case 'failed':
+      return 'Falló la generación';
+    default:
+      return 'Sin envío activo';
+  }
+}
+
+function formatEmailStatus(status: WorkAcceptanceResponse['emailStatus'] | null) {
+  switch (status) {
+    case 'pending':
+      return 'Pendiente de envío';
+    case 'sent':
+      return 'Correo enviado';
+    case 'failed':
+      return 'Falló el correo';
+    default:
+      return 'Sin envío activo';
+  }
+}
+
+function getStatusMessage(status: WorkAcceptanceStatus) {
+  switch (status.pdfStatus) {
+    case 'generated':
+      return 'La aceptación fue procesada y el PDF ya está listo para descargarse.';
+    case 'failed':
+      return 'La aceptación existe, pero el backend reportó un fallo al generar el PDF.';
+    case 'pending':
+    default:
+      return 'La aceptación fue registrada. El backend sigue generando el PDF.';
+  }
+}
+
+function formatStatusTimestamp(value: string) {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+
+  return new Intl.DateTimeFormat('es-MX', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(parsed);
 }

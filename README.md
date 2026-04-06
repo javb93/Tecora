@@ -18,6 +18,8 @@ cp .env.example .env
 
 3. Replace `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` with your Clerk publishable key.
 
+4. Set `EXPO_PUBLIC_API_BASE_URL` to the Go backend base URL that exposes the work acceptance endpoints.
+
 4. Run on Android:
 
 ```bash
@@ -65,6 +67,49 @@ npm run android
 - Query cache + persisted AsyncStorage layer (`src/lib/query.ts`).
 - Offline mutation queue skeleton (`src/data/sync/offline-queue.ts`).
 - Data access abstraction scaffold (`src/data/repository/data-access.ts`).
+- Work acceptance mobile submission flow with backend contract, offline queueing, and status polling (`src/features/acceptance/*`).
+- Demo form updated to submit work acceptance payloads instead of staying local-only (`src/features/demo/demo-form-screen.tsx`).
+
+## Work acceptance API contract
+
+The React Native app now expects a backend that provides:
+
+- `POST /work-orders/:id/acceptance`
+- `GET /acceptances/:id`
+
+`POST /work-orders/:id/acceptance` should accept:
+
+- `workOrderId`
+- `customerName`
+- `customerEmail`
+- `serviceDate`
+- `serviceExpirationDate`
+- `serviceType`
+- `products`
+- `notes`
+- `approved`
+- `signatureImageBase64`
+- `signedAt`
+- `signedByTechnicianId`
+
+Expected `POST` response:
+
+- HTTP `202 Accepted`
+- `acceptanceId`
+- `workOrderId`
+- `status`
+- `pdfStatus`
+- `emailStatus`
+
+Expected `GET /acceptances/:id` response:
+
+- `acceptanceId`
+- `workOrderId`
+- `pdfStatus`
+- `emailStatus`
+- `pdfUrl`
+- `emailSentAt`
+- `updatedAt`
 
 ## Next session
 

@@ -200,11 +200,11 @@ function WorkInProgressSection({ onOpenDemo }: { onOpenDemo: () => void }) {
   return (
     <View style={styles.row}>
       <Text style={styles.sectionHeader}>Trabajo en progreso</Text>
-      <Text style={styles.cardText}>Inicio está enfocado en la iteración v1. Los flujos completos para técnicos llegarán después.</Text>
+      <Text style={styles.cardText}>Inicio está enfocado en la iteración v1. Aquí ya puedes probar el flujo de aceptación de trabajo con firma y envío al backend.</Text>
       <Pressable style={styles.demoButton} onPress={onOpenDemo}>
-        <Text style={styles.demoButtonText}>Demo</Text>
+        <Text style={styles.demoButtonText}>Abrir aceptación</Text>
       </Pressable>
-      <Text style={styles.muted}>Usa este acceso directo para abrir el prototipo local del formulario detrás del inicio de sesión.</Text>
+      <Text style={styles.muted}>Usa este acceso directo para abrir el formulario autenticado que envía la aceptación y maneja cola offline.</Text>
     </View>
   );
 }
