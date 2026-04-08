@@ -17,8 +17,9 @@ cp .env.example .env
 ```
 
 3. Replace `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` with your Clerk publishable key.
+4. Set `EXPO_PUBLIC_API_BASE_URL` to the Tecora backend base URL, for example `http://localhost:8080`.
 
-4. Run on Android:
+5. Run on Android:
 
 ```bash
 npm run android
@@ -63,10 +64,11 @@ npm run android
 - Login screen at `src/features/auth/login-screen.tsx`.
 - Protected home screen at `src/features/home/protected-home.tsx`.
 - Query cache + persisted AsyncStorage layer (`src/lib/query.ts`).
+- Shared authenticated API client scaffold (`src/lib/api-client.ts`).
+- Work-order query hook for the demo flow (`src/features/work-orders/**`).
 - Offline mutation queue skeleton (`src/data/sync/offline-queue.ts`).
 - Data access abstraction scaffold (`src/data/repository/data-access.ts`).
 
 ## Next session
 
-- Replace the local-only repository placeholder with a real API-backed data layer.
 - Upgrade offline strategy to a full local DB only when sync volume/complexity requires it.
